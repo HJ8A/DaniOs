@@ -11,6 +11,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
+import Quickshell.Io
 
 Item {
     id: root
@@ -29,7 +30,10 @@ Item {
         return allowed.some(a => String(a).toLowerCase() === id)
     }
 
-    readonly property var players: Mpris.players.values.filter(p => (p.trackTitle ?? "") !== "" && isAllowed(p))
+    // Con canción, o con los datos vacíos de Spotify (ver "Datos vacíos" abajo:
+    // tiene id de pista y no está detenido)
+    readonly property var players: Mpris.players.values.filter(p => isAllowed(p)
+        && ((p.trackTitle ?? "") !== "" || (trackId(p) !== "" && p.playbackState !== MprisPlaybackState.Stopped)))
 
     readonly property MprisPlayer active: {
         const list = players
@@ -57,9 +61,67 @@ Item {
         manual = list[(list.indexOf(active) + 1) % list.length]
     }
 
+    // ── Datos vacíos de Spotify ──────────────────────────────────────────────
+    // Con algunas canciones Spotify reproduce otra edición de la misma canción
+    // ("relinking": otro id de pista). Al cambiar de canción manda por MPRIS los
+    // datos buenos y, 0,1 s después, un segundo aviso con ese otro id y TODO
+    // vacío, que nunca corrige (medido 2026-12-04, Spotify 1.3.8). Quien
+    // escucha los avisos (Quickshell, también la barra de Caelestia) se queda
+    // sin título. Leídos en el momento (playerctl) los datos sí están: se piden
+    // así, reintentando cada segundo hasta que llegan.
+    // Los componentes leen siempre con title(p), artist(p), album(p),
+    // length(p) y artUrl(p).
+    function trackId(p) { return p ? String(p.metadata["mpris:trackid"] ?? "") : "" }
+    property var fix: ({ bus: "", id: "", title: "", artist: "", album: "", artUrl: "", length: 0 })
+    function fixed(p) {
+        return !!p && (p.trackTitle ?? "") === "" && fix.title !== "" && fix.bus === p.dbusName && fix.id === trackId(p)
+    }
+    function title(p) { return !p ? "" : fixed(p) ? fix.title : (p.trackTitle ?? "") }
+    function artist(p) { return !p ? "" : fixed(p) ? fix.artist : (p.trackArtist ?? "") }
+    function album(p) { return !p ? "" : fixed(p) ? fix.album : (p.trackAlbum ?? "") }
+    function length(p) { return !p ? 0 : fixed(p) ? fix.length : (p.lengthSupported ? p.length : 0) }
+
+    // El reproductor activo con datos vacíos (y la pista concreta)
+    readonly property string brokenKey: active && (active.trackTitle ?? "") === "" && trackId(active) !== ""
+                                        ? active.dbusName + "|" + trackId(active) : ""
+    property int fixTries: 0
+    onBrokenKeyChanged: {
+        fixTries = 0
+        if (brokenKey !== "")
+            fixProc.running = true
+    }
+    Process {
+        id: fixProc
+        readonly property string bus: root.brokenKey.split("|")[0]
+        command: ["playerctl", "-p", bus.replace("org.mpris.MediaPlayer2.", ""), "metadata", "--format",
+                  "{{mpris:trackid}}\u001f{{xesam:title}}\u001f{{xesam:artist}}\u001f{{xesam:album}}\u001f{{mpris:artUrl}}\u001f{{mpris:length}}"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const f = text.trim().split("\u001f")
+                const key = root.brokenKey
+                if (key === "" || f.length < 6)
+                    return
+                if (f[1] !== "" && key === fixProc.bus + "|" + f[0]) {
+                    root.fix = { bus: fixProc.bus, id: f[0], title: f[1], artist: f[2], album: f[3],
+                                 artUrl: f[4], length: (Number(f[5]) || 0) / 1e6 }
+                    console.info("media: datos vacíos de", fixProc.bus, "→ recuperados:", f[1], "(intento", root.fixTries + 1 + ")")
+                }
+                else if (++root.fixTries < 10)
+                    fixRetry.restart()
+            }
+        }
+    }
+    Timer {
+        id: fixRetry
+        interval: 1000
+        onTriggered: if (root.brokenKey !== "") fixProc.running = true
+    }
+
     function artUrl(p) {
         if (!p)
             return ""
+        if (fixed(p) && fix.artUrl)
+            return fix.artUrl
         if (p.trackArtUrl)
             return p.trackArtUrl
         // YouTube en el navegador a veces no manda portada: miniatura del video

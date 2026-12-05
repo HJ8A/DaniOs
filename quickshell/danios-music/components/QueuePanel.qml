@@ -10,6 +10,8 @@
 // pequeñas, asíncronas y en caché.
 // Al pasar el mouse la fila se agranda y las de abajo se encogen (las de
 // arriba no cambian: así la fila bajo el cursor no se mueve y no "tiembla").
+// En las canciones, al pasar el mouse la duración deja sitio a los botones
+// Me gusta · Añadir a la cola · Añadir a playlist (TrackActions).
 // Arriba y abajo la lista se desvanece.
 import QtQuick
 import Quickshell.Widgets
@@ -26,6 +28,8 @@ Item {
     property string fontFamily: "Rubik"
 
     property string tab: "queue"            // queue | playlists
+    // Un botón "Añadir a playlist" pide la lista flotante (vive en shell.qml)
+    signal pickPlaylist(string uri, Item from)
     property var    openPlaylist: null      // playlist abierta (o null = lista de playlists)
 
     function mmss(ms) {
@@ -49,7 +53,15 @@ Item {
         property bool   roundImage: false
         property int    rowIndex: -1           // índice en la lista (-1 = fija, sin efecto)
         property QtObject pal
+        property var    bridge: null           // con trackUri: botones de canción al pasar el mouse
+        property string trackUri: ""
+        property string queueUid: ""           // fila de la cola: su botón quita esa fila
         signal activated()
+        signal pickPlaylist(string uri, Item from)
+
+        // HoverHandler y no el MouseArea: sigue "dentro" sobre los botones
+        readonly property bool hovered: hoverH.hovered
+        readonly property bool showActions: hovered && trackUri !== "" && !!bridge
 
         // Ampliación: la fila bajo el mouse crece; las de abajo se encogen
         readonly property int hover: ListView.view ? ListView.view.hoverIndex : -1
@@ -66,7 +78,7 @@ Item {
             anchors.margins: 2
             radius: 10
             color: row.highlighted ? Qt.alpha(row.pal.accent, 0.18)
-                 : rowMa.containsMouse ? Qt.alpha(row.pal.text, 0.08) : "transparent"
+                 : row.hovered ? Qt.alpha(row.pal.text, 0.08) : "transparent"
         }
         ClippingRectangle {   // recorta de verdad por las esquinas (clip: true no)
             id: thumb
@@ -97,7 +109,7 @@ Item {
         Column {
             anchors.left: thumb.right
             anchors.leftMargin: 10
-            anchors.right: trail.left
+            anchors.right: row.showActions ? actions.left : trail.left
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             spacing: 1
@@ -125,27 +137,45 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
+            visible: !row.showActions
             text: row.trailing
             color: row.pal.sub
             font.family: row.pal.font
             font.pixelSize: 11
             font.features: { "tnum": 1 }
         }
-        MouseArea {
-            id: rowMa
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: row.activated()
-            onContainsMouseChanged: {
+        HoverHandler {
+            id: hoverH
+            onHoveredChanged: {
                 const v = row.ListView.view
                 if (!v || row.rowIndex < 0)
                     return
-                if (containsMouse)
+                if (hovered)
                     v.enterRow(row.rowIndex)
                 else
                     v.leaveRow(row.rowIndex)
             }
+        }
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true              // para el cursor de mano
+            cursorShape: Qt.PointingHandCursor
+            onClicked: row.activated()
+        }
+        // Encima del MouseArea de la fila: sus clics no reproducen la canción
+        TrackActions {
+            id: actions
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            visible: row.showActions && usable
+            bridge: row.bridge
+            uri: row.trackUri
+            queueUid: row.queueUid
+            accent: row.pal.accent
+            textColor: row.pal.text
+            size: 26
+            onPickPlaylist: (uri, from) => row.pickPlaylist(uri, from)
         }
     }
 
@@ -310,6 +340,9 @@ Item {
                     title: root.bridge?.current?.name ?? ""
                     subtitle: root.bridge?.current?.artist ?? ""
                     trailing: root.mmss(root.bridge?.current?.duration)
+                    bridge: root.bridge
+                    trackUri: root.bridge?.current?.uri ?? ""
+                    onPickPlaylist: (uri, from) => root.pickPlaylist(uri, from)
                 }
                 Text {
                     leftPadding: 10
@@ -331,6 +364,10 @@ Item {
                 title: modelData.name || ""
                 subtitle: modelData.artist || ""
                 trailing: root.mmss(modelData.duration)
+                bridge: root.bridge
+                trackUri: modelData.uri || ""
+                queueUid: modelData.uid || ""
+                onPickPlaylist: (uri, from) => root.pickPlaylist(uri, from)
                 onActivated: root.bridge.skipTo(modelData)
             }
         }
@@ -396,6 +433,9 @@ Item {
                     subtitle: modelData.artist || ""
                     trailing: root.mmss(modelData.duration)
                     highlighted: root.bridge?.current?.uri === modelData.uri
+                    bridge: root.bridge
+                    trackUri: modelData.uri || ""
+                    onPickPlaylist: (uri, from) => root.pickPlaylist(uri, from)
                     onActivated: root.bridge.play(modelData.uri, root.openPlaylist.uri)
                 }
             }

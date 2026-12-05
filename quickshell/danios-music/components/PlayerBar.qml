@@ -55,7 +55,7 @@ Glass {
             width: 190
             Text {
                 width: parent.width
-                text: root.player ? root.player.trackTitle : ""
+                text: root.media ? root.media.title(root.player) : ""
                 elide: Text.ElideRight
                 color: root.textColor
                 font.family: root.fontFamily
@@ -64,7 +64,7 @@ Glass {
             }
             Text {
                 width: parent.width
-                text: root.player ? (root.player.trackArtist || "") : ""
+                text: root.media ? root.media.artist(root.player) : ""
                 elide: Text.ElideRight
                 color: root.subColor
                 font.family: root.fontFamily
@@ -116,6 +116,7 @@ Glass {
         anchors.verticalCenter: parent.verticalCenter
         height: 22
         player: root.player
+        media: root.media
         fontSize: 11
         fontFamily: root.fontFamily
         textColor: root.textColor

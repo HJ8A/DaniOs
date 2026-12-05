@@ -45,6 +45,7 @@ ShellRoot {
     VideoResolver {
         id: resolver
         player: mediaSvc.active
+        media: mediaSvc
         enabled: root.opts.video.enabled === true
         maxHeight: root.opts.video.maxHeight || 1080
         onlyMusicVideos: root.opts.video.onlyMusicVideos !== false
@@ -93,6 +94,7 @@ ShellRoot {
     LyricsService {
         id: lyricsSvc
         player: mediaSvc.active
+        media: mediaSvc
         bridge: bridgeSvc
         active: root.lyricsOpen && root.shown
     }
@@ -209,6 +211,7 @@ ShellRoot {
                 anchors.topMargin: parent.height * 0.02
                 backdrop: bg
                 media: mediaSvc
+                bridge: bridgeSvc
                 coverSize: Math.round(parent.height * 0.2)
                 textColor: win.textColor
                 subColor: win.subColor
@@ -236,6 +239,7 @@ ShellRoot {
                 accent: win.accent
                 textColor: win.textColor
                 subColor: win.subColor
+                onPickPlaylist: (uri, from) => picker.openFor(uri, from)
             }
 
             PlayerBar {
@@ -321,6 +325,7 @@ ShellRoot {
 
             // Buscador: solo existe mientras está abierto
             Loader {
+                id: searchLoader
                 anchors.fill: parent
                 active: stage.searchOpen
                 sourceComponent: SearchOverlay {
@@ -330,7 +335,36 @@ ShellRoot {
                     textColor: win.textColor
                     subColor: win.subColor
                     onClosed: stage.closeSearch()
+                    onPickPlaylist: (uri, from) => picker.openFor(uri, from)
                 }
+            }
+
+            // Avisos breves ("Añadida a la cola"…), encima de la barra
+            Toast {
+                id: toast
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: bar.top
+                anchors.bottomMargin: 14
+                backdrop: bg
+                accent: win.accent
+                textColor: win.textColor
+            }
+            Connections {
+                target: bridgeSvc
+                function onNotice(text, icon) { toast.show(text, icon) }
+            }
+
+            // "Añadir a playlist": encima de todo (también del buscador)
+            PlaylistPicker {
+                id: picker
+                anchors.fill: parent
+                bridge: bridgeSvc
+                backdrop: bg
+                accent: win.accent
+                textColor: win.textColor
+                subColor: win.subColor
+                // el foco vuelve a donde estaba: la búsqueda o los atajos
+                onClosed: stage.searchOpen && searchLoader.item ? searchLoader.item.refocus() : stage.forceActiveFocus()
             }
 
             // Sin reproductor

@@ -25,9 +25,12 @@ Item {
     property string source: ""
     property string status: "idle"
 
-    readonly property string artist: player ? (player.trackArtist || "") : ""
-    readonly property string title: player ? (player.trackTitle || "") : ""
-    readonly property real   lengthSec: player && player.lengthSupported ? player.length : 0
+    // Datos a través de Media (services/Media.qml de desktop-widgets): corrige
+    // los avisos vacíos de Spotify
+    property var  media: null
+    readonly property string artist: media ? media.artist(player) : (player ? (player.trackArtist || "") : "")
+    readonly property string title: media ? media.title(player) : (player ? (player.trackTitle || "") : "")
+    readonly property real   lengthSec: media ? media.length(player) : (player && player.lengthSupported ? player.length : 0)
     readonly property string key: (artist && title) ? (artist + " - " + title).toLowerCase() : ""
     property string loadedKey: ""
 

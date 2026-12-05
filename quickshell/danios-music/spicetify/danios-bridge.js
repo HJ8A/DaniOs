@@ -1,8 +1,9 @@
 // DaniOS Music — puente de Spicetify (extensión de Spotify).
 //
 // Le pasa a DaniOS Music (programa propio, Quickshell) lo que MPRIS no da:
-// la cola, las playlists y sus canciones; y recibe órdenes (reproducir algo,
-// saltar a una canción de la cola).
+// la cola, las playlists y sus canciones, qué canciones tienen "Me gusta";
+// y recibe órdenes (reproducir algo, saltar a una canción de la cola, Me
+// gusta, añadir a la cola o a una playlist).
 //
 // Canal: WebSocket a ws://127.0.0.1:47321 (DaniOS Music es el servidor, solo
 // local). Si DaniOS Music está cerrado, reintenta cada 5 s.
@@ -14,7 +15,7 @@
 (function daniosBridge() {
     "use strict"
 
-    const VERSION = 1
+    const VERSION = 2
     const URL = "ws://127.0.0.1:47321"
     const RETRY_MS = 5000
     const QUEUE_CHECK_MS = 2000
@@ -72,7 +73,8 @@
             name: m.title || t.name || "",
             artist: m.artist_name || (t.artists || []).map(a => a.name).join(", ") || "",
             image: toHttp(m.image_small_url || m.image_url || "") || pickImage(t.images || t.album?.images),
-            duration: Number(m.duration || t.duration?.milliseconds || t.duration_ms || 0)
+            duration: Number(m.duration || t.duration?.milliseconds || t.duration_ms || 0),
+            queued: t.provider === "queue"      // añadida a mano (no la siguiente de la playlist)
         }
     }
 
@@ -84,13 +86,18 @@
             .filter(t => t && t.uri && !t.uri.startsWith("spotify:delimiter") && t.name)
             .slice(0, 50)
         const prev = (q.prevTracks || []).map(fromProvided).filter(t => t && t.name).slice(-20)
-        const current = fromProvided(q.track || Spicetify.Player.data?.item)
+        let current = fromProvided(q.track || Spicetify.Player.data?.item)
+        if (current && !current.name)       // sin datos aún: los del reproductor, si ya los tiene
+            current = fromProvided(Spicetify.Player.data?.item) || current
         return { current, next, prev }
     }
 
     function pushQueue(force) {
         const queue = readQueue()
-        const key = [queue.current?.uri, ...queue.next.map(t => t.uid || t.uri)].join("|")
+        // El nombre también cuenta: con canciones "relinked" (otra edición de la
+        // misma canción) Spotify da primero la pista sin datos y los carga
+        // después; así la fila "Sonando" se actualiza cuando llegan
+        const key = [queue.current?.uri, queue.current?.name, ...queue.next.map(t => t.uid || t.uri)].join("|")
         if (!force && key === lastQueueKey)
             return
         lastQueueKey = key
@@ -98,6 +105,19 @@
     }
 
     // ── Biblioteca ───────────────────────────────────────────────────────────
+    // ¿Se le pueden añadir canciones? (propia o colaborativa). Si Spotify no
+    // da ningún dato para saberlo: null (DaniOS Music la ofrece igual)
+    function editable(it) {
+        const me = safe(() => Spicetify.Platform.username) || ""
+        const flags = [it.isOwnedBySelf, it.isCollaborative, it.canAdd, it.permissions?.canEditItems]
+        if (flags.some(f => f === true))
+            return true
+        const owner = it.owner?.username || it.owner?.uri?.split(":").pop() || ""
+        if (me && owner)
+            return owner === me
+        return flags.some(f => f === false) ? false : null
+    }
+
     async function getPlaylists() {
         const api = Spicetify.Platform.RootlistAPI
         if (!api?.getContents)
@@ -114,7 +134,8 @@
                         name: it.name || "",
                         owner: it.owner?.name || it.owner?.displayName || "",
                         image: pickImage(it.images) || toHttp(it.image || ""),
-                        count: it.totalLength || it.totalItemCount || 0
+                        count: it.totalLength || it.totalItemCount || 0,
+                        editable: editable(it)
                     })
             }
         }
@@ -207,6 +228,62 @@
         send("lyrics", { uri, synced, source, lines, error })
     }
 
+    // ── Me gusta ("Tus me gusta" = la colección de canciones) ────────────────
+    const isTrack = u => typeof u === "string" && u.startsWith("spotify:track:")
+
+    async function checkLiked(uris) {
+        const list = [...new Set((uris || []).filter(isTrack))].slice(0, 500)
+        if (!list.length)
+            return
+        const res = await Spicetify.Platform.LibraryAPI.contains(...list)
+        const map = {}
+        list.forEach((u, i) => map[u] = !!res?.[i])
+        send("liked", { map })
+    }
+
+    async function setLiked(uri, on) {
+        const api = Spicetify.Platform.LibraryAPI
+        if (on)
+            await api.add({ uris: [uri] })
+        else
+            await api.remove({ uris: [uri] })
+        await checkLiked([uri])          // confirma el estado real
+    }
+
+    // Spotify avisa cuando cambia la biblioteca (p. ej. Me gusta desde el
+    // propio Spotify o el móvil): DaniOS Music vuelve a preguntar
+    let libTimer = null
+    function watchLibrary() {
+        const ev = safe(() => Spicetify.Platform.LibraryAPI.getEvents())
+        const notify = () => {
+            clearTimeout(libTimer)
+            libTimer = setTimeout(() => send("libraryChanged", {}), 400)
+        }
+        for (const name of ["operation_complete", "update"])
+            safe(() => ev.addListener(name, notify))
+        return !!ev?.addListener
+    }
+
+    // ── Añadir a una playlist ────────────────────────────────────────────────
+    async function addToPlaylist(playlist, uri, name) {
+        const api = Spicetify.Platform.PlaylistAPI
+        // Ya está: no se duplica (Spotify también avisa en ese caso)
+        const res = await safe(() => api.getContents(playlist, { limit: 10000 }))
+        if (res?.items?.some(t => (t.uri || t.contextTrack?.uri) === uri))
+            return send("added", { playlist, uri, name, dup: true })
+        // La forma de la posición cambió entre versiones de Spotify
+        let err = null
+        for (const where of [{ after: "end" }, { before: "end" }]) {
+            try {
+                await api.add(playlist, [uri], where)
+                return send("added", { playlist, uri, name, dup: false })
+            } catch (e) {
+                err = e
+            }
+        }
+        throw err
+    }
+
     // ── Órdenes de DaniOS Music ──────────────────────────────────────────────
     async function handle(msg) {
         switch (msg.cmd) {
@@ -229,10 +306,27 @@
             return search(String(msg.query || ""), msg.id)
         case "getLyrics":
             return getLyrics(msg.uri)
-        case "queueAdd":       // botón "+" del buscador
-            return Spicetify.addToQueue([{ uri: msg.uri }])
+        case "queueAdd":       // botón "+"
+            await Spicetify.addToQueue([{ uri: msg.uri }])
+            return setTimeout(() => pushQueue(true), 150)      // el "−" aparece enseguida
+        case "queueRemove": {  // botón "−": quita UNA aparición (la indicada o la primera añadida a mano)
+            const next = readQueue().next
+            const t = next.find(x => msg.uid && x.uid === msg.uid)
+                   || next.find(x => x.uri === msg.uri && x.queued)
+            if (!t)
+                throw new Error("no está en la cola")
+            const rm = Spicetify.removeFromQueue || (l => Spicetify.Platform.PlayerAPI.removeFromQueue(l))
+            await rm([{ uri: t.uri, uid: t.uid }])
+            return setTimeout(() => pushQueue(true), 150)
+        }
         case "skipTo":         // saltar a una canción de la cola
             return Spicetify.Platform.PlayerAPI.skipTo({ uri: msg.uri, uid: msg.uid })
+        case "checkLiked":
+            return checkLiked(msg.uris)
+        case "setLiked":
+            return setLiked(msg.uri, !!msg.on)
+        case "addToPlaylist":
+            return addToPlaylist(msg.playlist, msg.uri, msg.name || "")
         }
     }
 
@@ -251,7 +345,11 @@
                     playUri: !!Spicetify.Player.playUri,
                     search: !!Spicetify.GraphQL?.Definitions?.searchModalResults,
                     lyrics: !!Spicetify.CosmosAsync?.get,
-                    queueAdd: !!Spicetify.addToQueue
+                    queueAdd: !!Spicetify.addToQueue,
+                    queueRemove: !!(Spicetify.removeFromQueue || Spicetify.Platform.PlayerAPI?.removeFromQueue),
+                    like: !!Spicetify.Platform.LibraryAPI?.contains && !!Spicetify.Platform.LibraryAPI?.add,
+                    playlistAdd: !!Spicetify.Platform.PlaylistAPI?.add,
+                    libraryEvents: libraryEvents
                 }
             })
             pushQueue(true)
@@ -260,7 +358,8 @@
         ws.onmessage = ev => {
             let msg
             try { msg = JSON.parse(ev.data) } catch (e) { return }
-            handle(msg).catch?.(e => send("error", { what: msg.cmd, message: String(e) }))
+            // handle es async: cualquier fallo (también los síncronos) llega aquí
+            handle(msg).catch(e => send("error", { what: msg.cmd, uri: msg.uri, message: String(e?.message || e) }))
         }
         ws.onclose = () => {
             clearInterval(queueTimer)
@@ -271,6 +370,7 @@
         ws.onerror = () => {}          // onclose se encarga del reintento
     }
 
+    const libraryEvents = watchLibrary()
     Spicetify.Player.addEventListener("songchange", () => setTimeout(() => pushQueue(true), 300))
     connect()
 })()

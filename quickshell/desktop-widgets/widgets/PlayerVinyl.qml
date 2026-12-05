@@ -302,8 +302,8 @@ Item {
                 Text {
                     width: parent.width
                     function esc(t) { return String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;") }
-                    readonly property string artist: root.player ? (root.player.trackArtist || root.player.trackAlbum || "") : ""
-                    text: "<b>" + esc(root.player ? root.player.trackTitle : "") + "</b>"
+                    readonly property string artist: root.media ? (root.media.artist(root.player) || root.media.album(root.player)) : ""
+                    text: "<b>" + esc(root.media ? root.media.title(root.player) : "") + "</b>"
                           + (artist ? "<font color='" + root.subColor + "'>  ·  " + esc(artist) + "</font>" : "")
                     textFormat: Text.StyledText
                     elide: Text.ElideRight
@@ -317,6 +317,7 @@ Item {
                     height: Math.round(root.unit * 0.12)
                     visible: root.opts.showProgress !== false && available
                     player: root.player
+                    media: root.media
                     fontSize: Math.round(root.unit * 0.064)
                     fontFamily: root.fontFamily
                     textColor: root.textColor

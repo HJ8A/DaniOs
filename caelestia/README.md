@@ -64,3 +64,30 @@ caelestia shell -k; caelestia shell -d          # restart the shell
 It is system-wide (all users) and is overwritten by the next
 `caelestia-shell` update — re-apply it if that update does not include the
 official fix.
+
+### `patches/caelestia-spotify-empty-metadata.patch` — Spotify songs without title (dashboard, lock screen, lyrics)
+
+**Bug:** with some songs Spotify plays a different edition of the same track
+("relinking": another track id). On the track change it sends the right
+metadata over MPRIS and, 0.1 s later, a second `PropertiesChanged` with that
+other id and **everything empty** (title, artist, art, length 0), which it
+never corrects (measured with `dbus-monitor`, Spotify 1.3.8, 2026-12-04).
+Quickshell keeps the empty one: the dashboard media panel, the lock screen
+and the lyrics show no title/artist until the next normal track. Reading the
+properties on demand (`playerctl`, a fresh Quickshell) gives the right data.
+
+**Fix:** `services/Players.qml` detects the active player with an empty
+title but a track id, fetches the metadata with `playerctl metadata`
+(retrying every second, up to 10 times) and exposes `title()`, `artist()`,
+`album()`, `length()` (and `getArtUrl()`); the four modules that show the
+track use them. QML only, 5 files; applies cleanly to 2.5.0. Same logic as
+`../quickshell/desktop-widgets/services/Media.qml` (DaniOS Music and the
+desktop player).
+
+```sh
+sudo patch -p1 -b -d /etc/xdg/quickshell/caelestia -i patches/caelestia-spotify-empty-metadata.patch
+caelestia shell -k; caelestia shell -d          # restart the shell
+# undo: sudo patch -p1 -R -d /etc/xdg/quickshell/caelestia -i patches/caelestia-spotify-empty-metadata.patch
+```
+
+Also system-wide and overwritten by `caelestia-shell` updates.

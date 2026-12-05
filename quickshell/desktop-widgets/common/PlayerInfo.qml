@@ -33,7 +33,7 @@ Item {
         anchors.right: chip.visible ? chip.left : parent.right
         anchors.rightMargin: 6
         anchors.top: parent.top
-        text: root.player ? root.player.trackTitle : ""
+        text: root.media ? root.media.title(root.player) : ""
         elide: Text.ElideRight
         font.family: root.fontFamily
         font.pixelSize: Math.round(root.unit * 0.115)
@@ -45,7 +45,7 @@ Item {
         anchors.right: parent.right
         anchors.top: title.bottom
         anchors.topMargin: 1
-        text: root.player ? (root.player.trackArtist || root.player.trackAlbum || "") : ""
+        text: root.media ? (root.media.artist(root.player) || root.media.album(root.player)) : ""
         elide: Text.ElideRight
         font.family: root.fontFamily
         font.pixelSize: Math.round(root.unit * 0.088)
@@ -61,6 +61,7 @@ Item {
         anchors.bottomMargin: 2
         height: Math.round(root.unit * 0.13)
         player: root.player
+        media: root.media
         fontSize: Math.round(root.unit * 0.068)
         fontFamily: root.fontFamily
         textColor: root.textColor

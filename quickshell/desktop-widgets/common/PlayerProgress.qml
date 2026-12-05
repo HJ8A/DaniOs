@@ -12,7 +12,8 @@ Item {
     property color  subColor: "#cccccc"
     property color  accent: "#c2c1ff"
 
-    readonly property real length: player && player.lengthSupported ? player.length : 0
+    property var media: null            // services/Media.qml: duración correcta aunque Spotify la mande vacía
+    readonly property real length: media ? media.length(player) : (player && player.lengthSupported ? player.length : 0)
     readonly property real position: player && player.positionSupported ? player.position : 0
     readonly property real progress: length > 0 ? Math.min(1, position / length) : 0
     readonly property bool available: length > 0

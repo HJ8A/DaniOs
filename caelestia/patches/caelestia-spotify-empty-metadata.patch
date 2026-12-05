@@ -1,0 +1,262 @@
+diff -ruN a/modules/dashboard/dash/Media.qml b/modules/dashboard/dash/Media.qml
+--- a/modules/dashboard/dash/Media.qml
++++ b/modules/dashboard/dash/Media.qml
+@@ -16,7 +16,8 @@
+ 
+     property real playerProgress: {
+         const active = Players.active;
+-        return active?.length ? (active.position % active.length) / active.length : 0;
++        const len = Players.length(active);
++        return len ? (active.position % len) / len : 0;
+     }
+ 
+     readonly property real arcCoverGap: Tokens.spacing.extraSmall
+@@ -80,7 +81,7 @@
+ 
+         animate: true
+         horizontalAlignment: Text.AlignHCenter
+-        text: (Players.active?.trackTitle ?? Tr.tr("No media")) || Tr.tr("Unknown title")
++        text: (Players.active ? Players.title(Players.active) : Tr.tr("No media")) || Tr.tr("Unknown title")
+         color: Colours.palette.m3primary
+         font: Tokens.font.title.small
+ 
+@@ -97,7 +98,7 @@
+ 
+         animate: true
+         horizontalAlignment: Text.AlignHCenter
+-        text: (Players.active?.trackAlbum ?? Tr.tr("No media")) || Tr.tr("Unknown album")
++        text: (Players.active ? Players.album(Players.active) : Tr.tr("No media")) || Tr.tr("Unknown album")
+         color: Colours.palette.m3outline
+         font: Tokens.font.body.small
+ 
+@@ -114,7 +115,7 @@
+ 
+         animate: true
+         horizontalAlignment: Text.AlignHCenter
+-        text: (Players.active?.trackArtist ?? Tr.tr("No media")) || Tr.tr("Unknown artist")
++        text: (Players.active ? Players.artist(Players.active) : Tr.tr("No media")) || Tr.tr("Unknown artist")
+         color: Colours.palette.m3secondary
+ 
+         width: parent.implicitWidth - Tokens.padding.extraLargeIncreased
+diff -ruN a/modules/dashboard/media/Details.qml b/modules/dashboard/media/Details.qml
+--- a/modules/dashboard/media/Details.qml
++++ b/modules/dashboard/media/Details.qml
+@@ -11,7 +11,7 @@
+ ColumnLayout {
+     id: root
+ 
+-    readonly property bool hasUnknownLength: (Players.active?.length ?? 0) > 2147483647
++    readonly property bool hasUnknownLength: Players.length(Players.active) > 2147483647
+ 
+     function lengthStr(length: int): string {
+         if (length < 0)
+@@ -38,7 +38,7 @@
+ 
+     StyledText {
+         Layout.fillWidth: true
+-        text: Players.active?.trackTitle ?? ""
++        text: Players.title(Players.active)
+         font: Tokens.font.title.large
+         elide: Text.ElideRight
+         animate: true
+@@ -46,7 +46,7 @@
+ 
+     StyledText {
+         Layout.fillWidth: true
+-        text: Players.active?.trackArtist || Tr.tr("Unknown artist")
++        text: Players.artist(Players.active) || Tr.tr("Unknown artist")
+         color: Colours.palette.m3onSurfaceVariant
+         font: Tokens.font.title.medium
+         elide: Text.ElideRight
+@@ -55,7 +55,7 @@
+ 
+     StyledText {
+         Layout.fillWidth: true
+-        text: Players.active?.trackAlbum || Tr.tr("Unknown album")
++        text: Players.album(Players.active) || Tr.tr("Unknown album")
+         color: Colours.palette.m3secondary
+         font: Tokens.font.title.medium
+         elide: Text.ElideRight
+@@ -70,7 +70,7 @@
+         TextMetrics {
+             id: timeMetrics
+ 
+-            text: Players.active ? root.lengthStr(Math.max(Players.active.position, root.hasUnknownLength ? 0 : Players.active.length)).replace(/[1-9]/g, "0") : "00:00"
++            text: Players.active ? root.lengthStr(Math.max(Players.active.position, root.hasUnknownLength ? 0 : Players.length(Players.active))).replace(/[1-9]/g, "0") : "00:00"
+             font: Tokens.font.label.medium
+         }
+ 
+@@ -88,7 +88,7 @@
+             id: positionSlider
+ 
+             Layout.fillWidth: true
+-            value: Players.active ? Players.active.position / (Players.active.length || 1) : 0
++            value: Players.active ? Players.active.position / (Players.length(Players.active) || 1) : 0
+             enabled: (Players.active?.canSeek ?? false) && !root.hasUnknownLength
+             wavy: true
+             animateWave: Players.active?.isPlaying ?? false
+@@ -98,20 +98,20 @@
+             onInteraction: value => {
+                 const active = Players.active;
+                 if (active?.canSeek && active?.positionSupported)
+-                    active.position = value * active.length;
++                    active.position = value * Players.length(active);
+             }
+ 
+             Binding {
+                 target: positionLabel
+                 property: "text"
+-                value: root.lengthStr(positionSlider.pos * (Players.active?.length ?? 0))
++                value: root.lengthStr(positionSlider.pos * Players.length(Players.active))
+                 when: positionSlider.dragging
+             }
+         }
+ 
+         StyledText {
+             Layout.preferredWidth: timeMetrics.width
+-            text: root.hasUnknownLength ? "--:--" : root.lengthStr(Players.active?.length ?? -1)
++            text: root.hasUnknownLength ? "--:--" : root.lengthStr(Players.active ? Players.length(Players.active) : -1)
+             color: Colours.palette.m3onSurfaceVariant
+             font: timeMetrics.font
+             horizontalAlignment: Text.AlignHCenter
+diff -ruN a/modules/dashboard/media/LyricList.qml b/modules/dashboard/media/LyricList.qml
+--- a/modules/dashboard/media/LyricList.qml
++++ b/modules/dashboard/media/LyricList.qml
+@@ -19,7 +19,7 @@
+     readonly property var _: {
+         const p = Players.active;
+         if (p)
+-            Lyrics.setTrack(p.trackArtist, p.trackTitle, p.trackAlbum, p.length);
++            Lyrics.setTrack(Players.artist(p), Players.title(p), Players.album(p), Players.length(p));
+         else
+             Lyrics.clearTrack();
+     }
+diff -ruN a/modules/lock/Media.qml b/modules/lock/Media.qml
+--- a/modules/lock/Media.qml
++++ b/modules/lock/Media.qml
+@@ -57,7 +57,7 @@
+         StyledText {
+             Layout.fillWidth: true
+             animate: true
+-            text: (Players.active?.trackTitle ?? Tr.tr("Nothing playing")) || Tr.tr("Unknown track")
++            text: (Players.active ? Players.title(Players.active) : Tr.tr("Nothing playing")) || Tr.tr("Unknown track")
+             color: Colours.palette.m3primary
+             horizontalAlignment: Text.AlignHCenter
+             font: Tokens.font.title.medium
+@@ -67,7 +67,7 @@
+         StyledText {
+             Layout.fillWidth: true
+             animate: true
+-            text: (Players.active?.trackArtist ?? Tr.tr("Try playing some music!")) || Tr.tr("Unknown artist")
++            text: (Players.active ? Players.artist(Players.active) : Tr.tr("Try playing some music!")) || Tr.tr("Unknown artist")
+             color: Colours.palette.m3onSurfaceVariant
+             horizontalAlignment: Text.AlignHCenter
+             font: Tokens.font.body.small
+diff -ruN a/services/Players.qml b/services/Players.qml
+--- a/services/Players.qml
++++ b/services/Players.qml
+@@ -26,9 +26,93 @@
+         return alias?.to ?? player.identity;
+     }
+ 
++    // ── Datos vacíos de Spotify (parche DaniOs: caelestia-spotify-empty-metadata) ──
++    // Con canciones que Spotify reproduce en otra edición ("relinking", otro id
++    // de pista), al cambiar de canción manda por MPRIS los datos buenos y, 0,1 s
++    // después, otro aviso con ese id y TODO vacío, que no corrige (Spotify
++    // 1.3.8). Quickshell se queda con el vacío. Leídos en el momento
++    // (playerctl) sí están: se piden así, reintentando cada segundo.
++    // Los módulos leen con title(), artist(), album(), length() y getArtUrl().
++    property var fix: ({ bus: "", id: "", title: "", artist: "", album: "", artUrl: "", length: 0 })
++
++    function trackId(player: MprisPlayer): string {
++        return player ? String(player.metadata["mpris:trackid"] ?? "") : "";
++    }
++
++    function fixed(player: MprisPlayer): bool {
++        return !!player && (player.trackTitle ?? "") === "" && fix.title !== "" && fix.bus === player.dbusName && fix.id === trackId(player);
++    }
++
++    function title(player: MprisPlayer): string {
++        return !player ? "" : fixed(player) ? fix.title : (player.trackTitle ?? "");
++    }
++
++    function artist(player: MprisPlayer): string {
++        return !player ? "" : fixed(player) ? fix.artist : (player.trackArtist ?? "");
++    }
++
++    function album(player: MprisPlayer): string {
++        return !player ? "" : fixed(player) ? fix.album : (player.trackAlbum ?? "");
++    }
++
++    function length(player: MprisPlayer): real {
++        return !player ? 0 : fixed(player) ? fix.length : (player.length ?? 0);
++    }
++
++    readonly property string brokenKey: active && (active.trackTitle ?? "") === "" && trackId(active) !== "" ? active.dbusName + "|" + trackId(active) : ""
++    property int fixTries: 0
++
++    onBrokenKeyChanged: {
++        fixTries = 0;
++        if (brokenKey !== "")
++            fixProc.running = true;
++    }
++
++    onFixChanged: maybeToastNowPlaying()
++
++    Process {
++        id: fixProc
++
++        readonly property string bus: root.brokenKey.split("|")[0]
++
++        command: ["playerctl", "-p", bus.replace("org.mpris.MediaPlayer2.", ""), "metadata", "--format", "{{mpris:trackid}}\u001f{{xesam:title}}\u001f{{xesam:artist}}\u001f{{xesam:album}}\u001f{{mpris:artUrl}}\u001f{{mpris:length}}"]
++        stdout: StdioCollector {
++            onStreamFinished: {
++                const f = text.trim().split("\u001f");
++                const key = root.brokenKey;
++                if (key === "" || f.length < 6)
++                    return;
++                if (f[1] !== "" && key === fixProc.bus + "|" + f[0])
++                    root.fix = {
++                        bus: fixProc.bus,
++                        id: f[0],
++                        title: f[1],
++                        artist: f[2],
++                        album: f[3],
++                        artUrl: f[4],
++                        length: (Number(f[5]) || 0) / 1e6
++                    };
++                else if (++root.fixTries < 10)
++                    fixRetry.restart();
++            }
++        }
++    }
++
++    Timer {
++        id: fixRetry
++
++        interval: 1000
++        onTriggered: {
++            if (root.brokenKey !== "")
++                fixProc.running = true;
++        }
++    }
++
+     function getArtUrl(player: MprisPlayer): string {
+         if (!player)
+             return "";
++        if (fixed(player) && fix.artUrl)
++            return fix.artUrl;
+         if (player.trackArtUrl)
+             return player.trackArtUrl;
+ 
+@@ -52,8 +136,8 @@
+         if (!player)
+             return;
+ 
+-        const title = player.trackTitle ?? "";
+-        const artist = player.trackArtist ?? "";
++        const title = root.title(player);
++        const artist = root.artist(player);
+         if (!title || !artist)
+             return;
+ 

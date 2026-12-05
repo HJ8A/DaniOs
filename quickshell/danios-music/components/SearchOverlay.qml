@@ -4,7 +4,8 @@
 //
 //   escribir  → busca tras 250 ms sin teclear (la búsqueda la hace Spotify)
 //   ↑ ↓       → mover la selección      Enter / clic → reproducir
-//   +         → (solo en la fila seleccionada, canciones) añadir a la cola
+//   ♥ + ≡+    → (solo en la fila seleccionada, canciones) Me gusta, añadir a
+//               la cola, añadir a playlist (TrackActions)
 //   Esc       → borra el texto; con el texto vacío, cierra
 //
 // Se crea solo mientras está abierto (Loader en shell.qml).
@@ -22,10 +23,12 @@ Item {
     property color  subColor: "#cccccc"
     property string fontFamily: "Rubik"
     signal closed()
+    signal pickPlaylist(string uri, Item from)
+    // Tras cerrar la lista de playlists, el foco vuelve a la búsqueda
+    function refocus() { input.forceActiveFocus() }
 
     readonly property var res: bridge ? bridge.results : ({ tracks: [], artists: [], albums: [], playlists: [] })
     property int selected: 0
-    property string queuedUri: ""              // feedback del botón "+"
 
     // Resultados aplanados: encabezados + filas (solo las filas se seleccionan)
     readonly property var entries: {
@@ -270,7 +273,7 @@ Item {
                     visible: !row.header
                     anchors.left: thumb.right
                     anchors.leftMargin: 12
-                    anchors.right: addBtn.left
+                    anchors.right: actions.visible ? actions.left : parent.right
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
@@ -302,44 +305,21 @@ Item {
                     onClicked: root.activate(row.index)
                 }
 
-                // "+" a la cola: solo en la fila seleccionada y solo canciones
-                Rectangle {
-                    id: addBtn
-                    readonly property bool done: !row.header && root.queuedUri === row.modelData.data.uri
-                    visible: row.sel && row.modelData.type === "track"
+                // Me gusta · cola · playlist: solo en la fila seleccionada y solo canciones
+                TrackActions {
+                    id: actions
                     anchors.right: parent.right
                     anchors.rightMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 32
-                    height: 32
-                    radius: 16
-                    color: addMa.containsMouse ? Qt.alpha(root.accent, 0.35) : Qt.alpha(root.textColor, 0.1)
-                    Text {
-                        anchors.centerIn: parent
-                        text: addBtn.done ? "check" : "add"
-                        font.family: "Material Symbols Rounded"
-                        font.pixelSize: 20
-                        color: addBtn.done ? root.accent : root.textColor
-                    }
-                    MouseArea {
-                        id: addMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.bridge.queueAdd(row.modelData.data.uri)
-                            root.queuedUri = row.modelData.data.uri
-                            doneTimer.restart()
-                        }
-                    }
+                    visible: row.sel && row.modelData.type === "track" && usable
+                    bridge: root.bridge
+                    uri: row.header ? "" : (row.modelData.data.uri || "")
+                    accent: root.accent
+                    textColor: root.textColor
+                    size: 30
+                    onPickPlaylist: (uri, from) => root.pickPlaylist(uri, from)
                 }
             }
         }
-    }
-
-    Timer {
-        id: doneTimer
-        interval: 1400
-        onTriggered: root.queuedUri = ""
     }
 }
