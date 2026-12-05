@@ -227,7 +227,9 @@ if action == "out":
     floating = []
     for c in clients:
         ws = c["workspace"]["name"]
-        if ws.startswith("special:"):
+        # Spotify is only DaniOS Music's audio engine: it stays hidden in its
+        # special workspace (it keeps playing) instead of joining the canvas.
+        if ws.startswith("special:") and ws != "special:spotify":
             rec[c["address"]] = ws
             if c["floating"]:
                 floating.append(c["address"])
@@ -351,12 +353,36 @@ chrome)
   # re-apply the Infinite-mode shell.json values (after editing HIDDEN)
   chrome hide
   ;;
+music)
+  # Super+M in Infinite mode. DaniOS Music lives on the canvas: not running →
+  # launch it (the window.open hook adopts it from special:music); running but
+  # not focused → focus it (the camera follows); focused → previous window.
+  read -r what addr ws < <(hyprctl clients -j | python3 -c '
+import json, subprocess, sys
+dm = next((c for c in json.load(sys.stdin) if c["title"] == "DaniOS Music"), None)
+active = json.loads(subprocess.run(["hyprctl", "activewindow", "-j"], capture_output=True, text=True).stdout or "{}").get("address")
+if dm is None:
+    print("launch")
+elif dm["address"] == active:
+    print("back")
+elif dm["workspace"]["name"].startswith("special:"):
+    print("adopt", dm["address"], dm["workspace"]["name"])
+else:
+    print("focus", dm["address"])
+')
+  case "$what" in
+  launch) setsid -f qs -n -c danios-music >/dev/null 2>&1 ;;
+  back) hyprctl dispatch 'hl.dsp.focus({ last = true })' >/dev/null ;;
+  adopt) specials adopt "$addr" "$ws" ;;
+  focus) hyprctl dispatch "hl.dsp.focus({ window = \"address:$addr\" })" >/dev/null ;;
+  esac
+  ;;
 restore)
   chrome show
   rm -f "$specials_file" "$state_dir/groups.json" "$state_dir/floating.json" "$bar_open" # they described the old session
   ;;
 *)
-  echo "usage: $0 infinite|caelestia|ungroup|regroup|adopt <address> <workspace>|restore" >&2
+  echo "usage: $0 infinite|caelestia|ungroup|regroup|adopt <address> <workspace>|music|restore" >&2
   exit 2
   ;;
 esac

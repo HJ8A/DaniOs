@@ -79,14 +79,40 @@ hl.window_rule({
 })
 -- Spotify is only DaniOS Music's audio engine: hidden in its own special
 -- workspace (Super+Alt+M). These go after Caelestia's tag rules, so they win.
+-- " silent": it lands there WITHOUT showing the special (DaniOS Music starts
+-- Spotify when it opens, and Spotify used to pop up on top).
 hl.window_rule({
     match     = { class = "^[Ss]potify$" },
-    workspace = "special:spotify",
+    workspace = "special:spotify silent",
 })
 hl.window_rule({
     match     = { initial_title = "^Spotify( Free| Premium)?$" },
-    workspace = "special:spotify",
+    workspace = "special:spotify silent",
 })
+
+-- On Hyprland 0.57 a window rule does NOT create a special workspace that
+-- doesn't exist yet (measured 2026-12-04, `persistent` doesn't help). With
+-- Spotify closed, special:spotify doesn't exist, the rules above fail and
+-- Spotify opened on the workspace in view — after Super+M, next to DaniOS
+-- Music in special:music. Moving with the dispatcher does create it;
+-- follow = false keeps it hidden. Works whoever starts Spotify, in both modes
+-- (in Infinite mode Spotify doesn't join the canvas either).
+local function is_spotify(win)
+    local cls, icls, ititle = win.class or "", win.initial_class or "", win.initial_title or ""
+    return cls:match("^[Ss]potify$") ~= nil or icls:match("^[Ss]potify$") ~= nil
+        or ititle == "Spotify" or ititle == "Spotify Free" or ititle == "Spotify Premium"
+end
+hl.on("window.open", function(win)
+    if not win or not win.workspace or not is_spotify(win) then return end
+    if tostring(win.workspace.name or "") ~= "special:spotify" then
+        hl.dispatch(hl.dsp.window.move({ workspace = "special:spotify", follow = false, window = "address:" .. tostring(win.address) }))
+        -- focus stayed on the hidden window: give it back to the previous one
+        local active = hl.get_active_window()
+        if active and tostring(active.address) == tostring(win.address) then
+            hl.dispatch(hl.dsp.focus({ last = true }))
+        end
+    end
+end)
 
 -- Window rules
 hl.window_rule({

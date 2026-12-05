@@ -248,13 +248,15 @@ hl.on("hyprland.start", function()
   hl.exec_cmd(mode_script .. " restore")
 end)
 
--- Apps que una regla manda a un workspace especial (Spotify → música, ...):
+-- Apps que una regla manda a un workspace especial (DaniOS Music → música, ...):
 -- en Modo Infinito los especiales no funcionan, así que la ventana se trae al
 -- lienzo; al volver a Caelestia regresa a su workspace especial.
+-- Excepción: Spotify (special:spotify) es solo el motor de audio de DaniOS
+-- Music y se queda escondido; suena igual.
 hl.on("window.open", function(win)
   if not infinite() or not win or not win.workspace then return end
   local ws = tostring(win.workspace.name or "")
-  if ws:sub(1, 8) == "special:" then
+  if ws:sub(1, 8) == "special:" and ws ~= "special:spotify" then
     hl.exec_cmd(mode_script .. " adopt " .. tostring(win.address) .. " " .. ws)
   end
 end)
@@ -308,11 +310,16 @@ end)
 rebind("SUPER + G", "Crear/alternar grupo (infinito: nada)", by_mode("noop", { hl.dsp.group.toggle() }))
 rebind("SUPER + J", "Toggle split (infinito: nada)", by_mode("noop", { hl.dsp.layout("togglesplit") }))
 
--- Workspaces especiales: en Infinito no se usan (sus ventanas viven en el
--- lienzo). En Caelestia, lo mismo que keybinds.lua (fn.toggle abre sus apps).
+-- Super + M: en Caelestia, el especial de música (DaniOS Music). En Infinito,
+-- DaniOS Music vive en el lienzo: lo abre si no está, si no lleva la cámara a
+-- él y, si ya estás en él, vuelve a la ventana anterior.
+rebind("SUPER + M", "Música: DaniOS Music (infinito: ir a él / volver)",
+  by_mode(function() hl.exec_cmd(mode_script .. " music") end, { fn.toggle("music") }))
+
+-- Demás workspaces especiales: en Infinito no se usan (sus ventanas viven en
+-- el lienzo). En Caelestia, lo mismo que keybinds.lua (fn.toggle abre sus apps).
 for _, sp in ipairs({
   { "SUPER + S", "specialws", "Workspace especial" },
-  { "SUPER + M", "music", "Música (DaniOS Music)" },
   { "SUPER + ALT + M", "spotify", "Spotify (motor de audio)" },
   { "SUPER + D", "communication", "Comunicación" },
   { "SUPER + R", "todo", "Todo" },
