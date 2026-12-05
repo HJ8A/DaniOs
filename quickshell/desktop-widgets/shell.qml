@@ -120,7 +120,12 @@ ShellRoot {
         function onPlayingChanged() { root.updatePaused() }
         function onActiveChanged() { root.pausedLong = false; pausedTimer.stop(); root.updatePaused() }
     }
-    Component.onCompleted: updatePaused()
+    Component.onCompleted: {
+        updatePaused()
+        // datos de ventanas y monitores al día desde el arranque (desktopShown)
+        Hyprland.refreshMonitors()
+        Hyprland.refreshToplevels()
+    }
 
     readonly property bool playerShown: root.ready && root.cfg.player.enabled === true
                                         && mediaSvc.active !== null && (mediaSvc.playing || !root.pausedLong)
@@ -133,25 +138,42 @@ ShellRoot {
     readonly property bool cavaWanted: root.playerShown && mediaSvc.playing && cav.enabled !== false
     readonly property bool onScreenEdges: cav.mode !== "circle"
 
-    // Como Caelestia: en los bordes solo se ve con el escritorio despejado
-    // (sin ventanas en mosaico); detrás de ventanas no se dibuja ni se calcula.
-    function desktopFree(screen) {
-        if (cav.autoHide === false)
-            return true
-        const ws = Hyprland.monitorFor(screen)?.activeWorkspace
-        if (!ws)
-            return true
-        return ws.toplevels.values.every(t => t.lastIpcObject?.floating === true)
+    // ¿Se ve el escritorio de esta pantalla? No, si lo tapa una ventana en
+    // mosaico o a pantalla completa del workspace activo, o un workspace
+    // especial abierto encima con ventanas en mosaico (DaniOS Music, Spotify…).
+    // Las flotantes tapan solo una parte: cuentan como escritorio visible.
+    function covers(t) {
+        const o = t.lastIpcObject
+        return !!o && (o.floating !== true || (o.fullscreen ?? 0) > 0)
     }
-    // Quickshell no actualiza solo `lastIpcObject` de las ventanas: una
-    // ventana abierta después de arrancar (p. ej. Capri, fijada en todos los
-    // workspaces) quedaba sin `floating` y contaba como "en mosaico", así que
-    // las barras no volvían a salir nunca. Se refresca en cada cambio.
+    // Por NOMBRE de workspace y con los datos crudos de Hyprland: con 0.57
+    // los especiales no tienen id y Quickshell los confunde entre sí.
+    function desktopShown(screen) {
+        const mon = Hyprland.monitorFor(screen)?.lastIpcObject
+        if (!mon)
+            return true
+        const names = [mon.activeWorkspace?.name ?? "", mon.specialWorkspace?.name ?? ""].filter(n => n !== "")
+        return !Hyprland.toplevels.values.some(t => names.includes(t.lastIpcObject?.workspace?.name ?? "") && root.covers(t))
+    }
+    readonly property bool desktopShownSomewhere: Quickshell.screens.some(s => root.desktopShown(s))
+
+    // Como Caelestia: en los bordes solo se ve con el escritorio despejado;
+    // detrás de ventanas no se dibuja ni se calcula (autoHide: false = siempre)
+    function desktopFree(screen) {
+        return cav.autoHide === false || desktopShown(screen)
+    }
+    // Quickshell no actualiza solo `lastIpcObject` de las ventanas ni de los
+    // monitores: una ventana abierta después de arrancar (p. ej. Capri, fijada
+    // en todos los workspaces) quedaba sin `floating` y contaba como "en
+    // mosaico", y el especial abierto (en el monitor) no se enteraba. Se
+    // refresca en cada cambio.
     Connections {
         target: Hyprland
         function onRawEvent(event) {
-            if (["openwindow", "closewindow", "movewindow", "movewindowv2", "changefloatingmode", "pin"].includes(event.name))
+            if (["openwindow", "closewindow", "movewindow", "movewindowv2", "changefloatingmode", "pin", "fullscreen"].includes(event.name))
                 Hyprland.refreshToplevels()
+            if (["activespecial", "activespecialv2", "workspace", "workspacev2", "focusedmon", "focusedmonv2"].includes(event.name))
+                Hyprland.refreshMonitors()
         }
     }
 
@@ -165,7 +187,9 @@ ShellRoot {
 
     Cava {
         id: cavaSvc
-        active: root.cavaWanted && (!root.onScreenEdges || root.edgesVisibleSomewhere)
+        // En los bordes, solo si alguna pantalla los muestra; en círculo
+        // (alrededor del vinilo/tarjeta), solo si se ve algún escritorio
+        active: root.cavaWanted && (root.onScreenEdges ? root.edgesVisibleSomewhere : root.desktopShownSomewhere)
         bars: root.cfg.player.cava.bars || 32
         framerate: root.cfg.player.cava.framerate || 30
         stereo: root.cfg.player.cava.stereo !== false
@@ -319,6 +343,13 @@ ShellRoot {
             Loader {
                 id: playerLoader
                 sourceComponent: ({ card: playerCard, vinyl: playerVinyl })[root.cfg.player.style] ?? playerCard
+            }
+            // Tapado por ventanas: las animaciones se detienen (no se ven)
+            Binding {
+                target: playerLoader.item
+                property: "live"
+                value: root.desktopShown(playerWindow.screen)
+                when: playerLoader.item !== null
             }
         }
     }

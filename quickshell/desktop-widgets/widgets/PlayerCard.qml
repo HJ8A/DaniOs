@@ -18,6 +18,8 @@ Item {
     property var values: []             // cava (solo para el modo contorno)
     property color cavaA: "white"
     property color cavaB: "white"
+    // Misma interfaz que el vinilo (shell.qml la asigna); la tarjeta no anima nada continuo
+    property bool  live: true
 
     // Lo único que recibe el mouse (el resto deja pasar los clics)
     readonly property Item inputItem: card

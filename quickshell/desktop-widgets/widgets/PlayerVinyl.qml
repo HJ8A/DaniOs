@@ -25,6 +25,8 @@ Item {
     property var values: []
     property color cavaA: "white"
     property color cavaB: "white"
+    // false = el escritorio está tapado por ventanas: el disco deja de girar
+    property bool  live: true
 
     readonly property Item inputItem: body
 
@@ -137,7 +139,7 @@ Item {
                 id: spinTimer
                 interval: Math.round(1000 / Math.max(10, Math.min(60, root.vin.fps || 30)))
                 repeat: true
-                running: root.visible && root.playing && root.vin.spin !== false
+                running: root.visible && root.live && root.playing && root.vin.spin !== false
                 property double last: 0
                 onRunningChanged: last = Date.now()
                 onTriggered: {
