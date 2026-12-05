@@ -87,6 +87,7 @@
         "background": "art",
         "font": "",
         "preferred": "",
+        "allowed": ["Spotify", "YouTube Music"],
         "hideAfterPaused": 300,
         "showPlayerName": true,
         "showProgress": true,

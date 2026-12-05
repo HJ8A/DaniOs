@@ -90,6 +90,8 @@ ShellRoot {
     Media {
         id: mediaSvc
         preferred: root.cfg.player.preferred || ""
+        // Solo estas apps (identidad MPRIS); [] = todas. Fuera los navegadores
+        allowed: root.cfg.player.allowed ?? []
     }
 
     // Se oculta sin música; en pausa espera `hideAfterPaused` s (−1 = nunca)
