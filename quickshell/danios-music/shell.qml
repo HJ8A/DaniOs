@@ -52,10 +52,12 @@ ShellRoot {
     }
 
     // Spotify es el motor de audio: si no está abierto, se arranca (la regla
-    // de hypr-user.lua lo manda escondido a special:spotify).
+    // de hypr-user.lua lo manda escondido a special:spotify). El script
+    // reaplica Spicetify si una actualización de Spotify lo borró.
     Process {
         running: true
-        command: ["bash", "-c", "pgrep -x spotify >/dev/null || exec setsid spotify-launcher >/dev/null 2>&1"]
+        command: ["bash", "-c", "pgrep -x spotify >/dev/null || exec setsid \"$0\" >/dev/null 2>&1",
+                  Qt.resolvedUrl("spicetify/spotify-start.sh").toString().replace("file://", "")]
     }
 
     // ¿Se ve la ventana? Su workspace es el especial abierto, o el workspace
