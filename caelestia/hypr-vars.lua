@@ -21,6 +21,9 @@ return {
     -- with kbCloseWindow below. Must stay set to "" to actually free the key.
     kbBrowser      = "",
 
+    -- Pin window: SUPER + P opens the display panel (quickshell/display-control)
+    kbPinWindow            = "SUPER + SHIFT + P", -- default SUPER + P
+
     -- Window groups
     kbToggleGroup          = "SUPER + G",             -- was SUPER + ,
     kbUngroup              = "SUPER + SHIFT + G",     -- was SUPER + U

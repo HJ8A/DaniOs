@@ -16,6 +16,7 @@ for the full default list.
 | Cycle next in group | `Ctrl + Alt + Tab` | `Super + ]` |
 | Cycle previous in group | `Ctrl + Shift + Alt + Tab` | `Super + [` |
 | Move window to special workspace | `Super + Alt + S` or `Ctrl + Super + Shift + Up` | `Super + Shift + S` (single combo) |
+| Pin window | `Super + P` | `Super + Shift + P` (`Super + P` opens the display panel) |
 | Delete clipboard entry | `Super + Alt + V` | `Super + Shift + V` (reachable on a split keyboard without `Alt`) |
 
 ## Disabled (freed up / redundant)
@@ -46,6 +47,7 @@ for the full default list.
 |---|---|
 | `Super + I` | [Wallpaper Picker](../quickshell/wallpaper-picker) — wallpaper, colour scheme, bar mode, effects, GIFs |
 | `Super + H` | [Keybinds Viewer](../quickshell/keybinds-viewer) — this list, live, in a searchable overlay |
+| `Super + P` | [Display panel](../quickshell/display-control) — extend / mirror / single screen, resolution, refresh rate, zoom |
 | `Super + Q` | Open launcher (freed up since Close Window moved to `Super + W`) |
 | `Super + F` | Fullscreen **and** auto-hide the bar in one action |
 | `Super + Space` | Toggle floating (the only floating toggle — `Super + Alt + Space` is disabled) |

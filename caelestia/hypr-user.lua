@@ -14,14 +14,12 @@ hl.config({
     },
 })
 
--- MACHINE-SPECIFIC: monitor output/resolution/refresh/scale.
--- Find your output name with `hyprctl monitors`.
-hl.monitor({
-    output   = "eDP-1",
-    mode     = "2560x1600@165",
-    position = "0x0",
-    scale    = 1.6,
-})
+-- Monitors: managed by the display-control panel (Super+P), see
+-- ../quickshell/display-control. monitores.lua is GENERATED per machine; create
+-- it once with `~/.config/quickshell/display-control/displayctl.py confirmar`.
+-- Not using the panel? Replace this block with your own hl.monitor({ ... }).
+local ok_mon, err_mon = pcall(require, "monitores")
+if not ok_mon then hl.notification.create({ text = "monitores.lua: " .. tostring(err_mon), timeout = 8000 }) end
 
 -- Don't switch the screen to HDR when a colour-managed app goes fullscreen
 -- (Brave/Chromium, YouTube). Since Hyprland 0.57 (cm_auto_hdr = 1 by default)
@@ -127,6 +125,10 @@ hl.window_rule({
 -- Super+I: Wallpaper & colour picker (toggle) — see ../quickshell/wallpaper-picker
 hl.bind("SUPER + I", hl.dsp.exec_cmd(home .. "/.config/quickshell/wallpaper-picker/toggle.sh"),
     { description = "Wallpaper & colour picker" })
+
+-- Super+P: display panel (toggle) — see ../quickshell/display-control
+hl.bind("SUPER + P", hl.dsp.exec_cmd(home .. "/.config/quickshell/display-control/toggle.sh"),
+    { description = "Displays: mode, resolution, zoom, mirror" })
 
 -- Super+Q: Caelestia launcher
 hl.bind("SUPER + Q", hl.dsp.global("caelestia:launcher"),

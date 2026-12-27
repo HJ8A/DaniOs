@@ -18,6 +18,10 @@ keybind changes, two extra Quickshell widgets and an infinite desktop mode on to
   blur/opacity sliders, **and a GIFs tab** (pick the session-panel GIF and
   the "now playing" media-widget GIF from your own `~/Pictures/gifs`
   folder) — plus an "open folder" button on the Wallpaper and GIFs tabs.
+- **[`quickshell/display-control`](./quickshell/display-control)**
+  (`Super+P`) — display panel: extend / mirror / laptop only / external only,
+  plus resolution, refresh rate and zoom per screen, with a 15 s
+  auto-revert. Remembers each screen by its EDID.
 - **[`phantomat/`](./phantomat)** (`Super+Ctrl+I`) — an **infinite
   desktop mode**: every window on one zoomable 2D canvas, switchable to and
   from the normal Caelestia mode with one key. Built on a fork of the

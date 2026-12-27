@@ -1,25 +1,27 @@
 # `quickshell/` — custom widgets (DaniOS)
 
-Three standalone Quickshell apps, independent of the main Caelestia Shell
-process — each runs as its own `qs -c <name>` instance. The picker and the
-keybinds viewer are toggled by a keybind; the desktop widgets run always.
+Standalone Quickshell apps, independent of the main Caelestia Shell
+process — each runs as its own `qs -c <name>` instance. The picker, the
+keybinds viewer and the display panel are toggled by a keybind; the desktop widgets run always.
 
 ## Install
 
 ```sh
 mkdir -p ~/.config/quickshell
-cp -a wallpaper-picker keybinds-viewer desktop-widgets ~/.config/quickshell/
+cp -a wallpaper-picker keybinds-viewer desktop-widgets display-control ~/.config/quickshell/
 chmod +x ~/.config/quickshell/wallpaper-picker/toggle.sh \
          ~/.config/quickshell/wallpaper-picker/*.py \
-         ~/.config/quickshell/keybinds-viewer/toggle.sh
+         ~/.config/quickshell/keybinds-viewer/toggle.sh \
+         ~/.config/quickshell/display-control/{displayctl.py,toggle.sh}
 ```
 
-Then add the keybinds from `../caelestia/hypr-user.lua` (`SUPER + I` and
-`SUPER + H`), or bind them however you like:
+Then add the keybinds from `../caelestia/hypr-user.lua` (`SUPER + I`,
+`SUPER + H` and `SUPER + P`), or bind them however you like:
 
 ```lua
 hl.bind("SUPER + I", hl.dsp.exec_cmd(home .. "/.config/quickshell/wallpaper-picker/toggle.sh"))
 hl.bind("SUPER + H", hl.dsp.exec_cmd(home .. "/.config/quickshell/keybinds-viewer/toggle.sh"))
+hl.bind("SUPER + P", hl.dsp.exec_cmd(home .. "/.config/quickshell/display-control/toggle.sh"))
 ```
 
 ## wallpaper-picker (`Super + I`)
@@ -142,6 +144,23 @@ Needs `yt-dlp`, `ffmpeg`, `cava`, `qt6-multimedia-ffmpeg`, `qt6-websockets`,
 the window/layer rules from `../caelestia/hypr-user.lua`, the toggles from
 `../caelestia/cli.json.example` and the Super+M / Super+Alt+M binds in
 `../phantomat/spatialoverview.lua`.
+
+## display-control (`Super + P`)
+
+Display panel: extend / mirror / laptop only / external only (keys `1`–`4`),
+plus resolution, refresh rate and zoom per screen. Every change reverts by
+itself after 15 s unless confirmed (`Enter`). Screens are recognised by EDID,
+not by port, and the layout is remembered per set of connected screens.
+Technical details (in Spanish): [its README](./display-control/README.md).
+
+**First run**, before reloading Hyprland with `../caelestia/hypr-user.lua`:
+`~/.config/quickshell/display-control/displayctl.py confirmar`. It saves the
+current setup to `~/.config/display-control/perfiles.json` and generates
+`~/.config/caelestia/monitores.lua`. Both are per machine: don't commit them.
+Remove other `hl.monitor` blocks for the same screens, they would conflict.
+
+Needs Hyprland 0.57 (Lua config), `python3`, `notify-send`, and the *Rubik* and
+*Material Symbols Rounded* fonts.
 
 ## keybinds-viewer (`Super + H`)
 
